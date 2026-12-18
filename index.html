@@ -324,6 +324,34 @@
   .modal-actions { display: flex; gap: 8px; margin-top: 6px; }
   .modal-actions button { flex: 1; height: 46px; border-radius: 12px; font-weight: 900; font-size: 15px; }
 
+  /* Guess bar */
+  .guess-form {
+    flex: 0 0 40px; height: 40px; display: grid; grid-template-columns: 1fr auto; gap: 6px;
+  }
+  .guess-form input {
+    width: 100%; height: 40px; min-width: 0; border-radius: 12px; padding: 0 12px;
+    font-size: 16px; font-weight: 600; background: #141218; color: #FFFDF8;
+    border: 1.5px solid rgba(245,197,66,0.6); outline: none;
+  }
+  .guess-form input::placeholder { color: #A89FB3; font-weight: 500; }
+  .guess-form input:focus { border-color: var(--gold-bright); box-shadow: 0 0 0 2px rgba(245,197,66,0.25); }
+  .guess-btn {
+    height: 40px; padding: 0 18px; border-radius: 12px; font-size: 16px; font-weight: 900; color: #141218;
+    background: linear-gradient(180deg, var(--gold-bright), var(--gold)); box-shadow: 0 3px 10px rgba(245,197,66,0.3);
+  }
+  .guess-fb {
+    position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.9);
+    z-index: 66; display: none; pointer-events: none; opacity: 0;
+    padding: 10px 20px; border-radius: 999px; font-weight: 900; font-size: 18px; white-space: nowrap; max-width: 94vw;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.55); transition: opacity 0.18s, transform 0.18s;
+  }
+  .guess-fb.show { display: block; opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .guess-fb.ok { background: #136F4A; color: #FFFDF8; border: 2px solid #7BE0AE; }
+  .guess-fb.dup { background: #2A2335; color: var(--gold-bright); border: 2px solid var(--gold); }
+  .guess-fb.bad { background: #B5232F; color: #FFFDF8; border: 2px solid #FFB3B8; }
+  .mode-note { text-align: center; font-size: 14px; line-height: 1.35; margin: -4px 0 10px; color: var(--text-main); }
+  .mode-note b { color: var(--gold-bright); }
+
   .toast {
     position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 65;
     background: #141218; color: var(--gold-bright); border: 2px solid var(--gold); border-radius: 999px;
@@ -348,6 +376,10 @@
     .q-text { font-size: 26px; }
     .q-cat { font-size: 13px; }
     .tiles { gap: 10px; }
+    .guess-form { flex-basis: 44px; height: 44px; grid-template-columns: 1fr 140px; }
+    .guess-form input, .guess-btn { height: 44px; }
+    .guess-form input { font-size: 18px; }
+    .guess-btn { font-size: 18px; }
     .tile-num { width: 50px; height: 50px; font-size: 28px; }
     .tile-answer { font-size: 24px; }
     .tile-pts { font-size: 24px; min-width: 52px; }
@@ -392,6 +424,7 @@
 <canvas id="confettiCanvas"></canvas>
 <div class="strike-overlay" id="strikeOverlay"></div>
 <div class="toast" id="toast"></div>
+<div class="guess-fb" id="guessFb"></div>
 
 <div class="app">
   <header class="top">
@@ -433,6 +466,10 @@
       <div class="q-cat" id="qCat"></div>
       <div class="q-text" id="questionText"></div>
     </div>
+    <form class="guess-form" id="guessForm" autocomplete="off" onsubmit="event.preventDefault(); submitGuess();">
+      <input id="guessInput" type="text" enterkeyhint="go" maxlength="60" placeholder="Type your guess..." aria-label="Type your guess">
+      <button class="guess-btn" type="submit">Guess!</button>
+    </form>
     <div class="tiles" id="tilesGrid"></div>
     <div class="actions">
       <div class="strike-row">
@@ -513,8 +550,9 @@
 <div class="modal-bg" id="rulesModal" role="dialog" aria-modal="true">
   <div class="modal">
     <h2>How to Play 🎉</h2>
+    <p class="mode-note"><b>Party Mode</b> (Host taps tiles) OR <b>Quick Play</b> (Type your guess and the app checks automatically!)</p>
     <div class="step"><div class="num">1</div><p><b>Pick a Host</b> who reads the question out loud.</p></div>
-    <div class="step"><div class="num">2</div><p><b>Teams Guess</b> — tap the matching numbered tile to flip &amp; score, or tap <b>WRONG (X)</b> for a strike.</p></div>
+    <div class="step"><div class="num">2</div><p><b>Teams Guess</b> — tap the matching numbered tile to flip &amp; score, or type the guess and press <b>Guess!</b>. Wrong guesses get <b>WRONG (X)</b>.</p></div>
     <div class="step"><div class="num">3</div><p><b>Award &amp; Next</b> — tap <b>Give Pot to Team 1 or 2</b>, then hit <b>Next ›</b>!</p></div>
     <button class="lets-play" onclick="closeRules()">Let's Play!</button>
   </div>
@@ -1576,6 +1614,9 @@ function init() {
     inp.addEventListener('input', syncNames);
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   });
+  const gInp = document.getElementById('guessInput');
+  const fitPh = () => { gInp.placeholder = gInp.clientWidth >= 330 ? 'Type a guess (e.g. countdown, fireworks)...' : 'Type your guess...'; };
+  fitPh(); window.addEventListener('resize', fitPh);
   syncNames();
   renderRound();
   loadFMSet(0);
@@ -1974,6 +2015,190 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') prevRound();
   else if (e.key.toLowerCase() === 'f') toggleFullscreen();
 });
+
+
+// ---------- Quick Play: "Type Your Guess" auto-check ----------
+const GUESS_STOP = new Set(['the','and','for','with','your','make','get','new','year','years','nye','from','our','their','you','are','was','were','this','that','into','out','all','some','something','people','one','its','has','have','had','not','but','too','very','just','then','than','who','what','when','how','why','any','each','per','off','over','under','about','them','they','she','him','her','his','will','can','did','does','doing','etc','lot','lots','big','day','days','eve']);
+// Synonym groups (compared after stemming)
+const GUESS_SYNONYMS = [
+  ['photo','picture','pic','selfie','camera','snap'],
+  ['champagne','toast','sparkling','bubbly'],
+  ['sleep','nap','oversleep','oversleeping'],
+  ['gym','workout','exercise','fitness','fit'],
+  ['diet','healthy','healthier','health'],
+  ['money','save','saving','savings','budget'],
+  ['travel','vacation','trip','holiday','destination'],
+  ['firework','firecracker'],
+  ['movie','film'],
+  ['pajama','pyjama','pjs'],
+  ['kid','child','children'],
+  ['sweet','dessert','treat'],
+  ['music','song'],
+  ['clean','cleaning','cleanup','tidy','organize','organized','organized'],
+  ['phone','cell','mobile','cellphone'],
+  ['hat','tiara','crown','beanie'],
+  ['wish','hope'],
+  ['cheer','shout','shouting'],
+  ['midnight','countdown','count'],
+  ['resolution','goal'],
+  ['glasses','sunglass','sunglasses'],
+  ['snack','chips'],
+  ['cocoa','chocolate'],
+  ['balloon','balloons'],
+  ['family','relative','relatives'],
+  ['friend','buddy','pal'],
+  ['game','games'],
+  ['light','lights'],
+  ['coat','jacket'],
+  ['book','read','reading']
+];
+const GUESS_PHRASES = [
+  { guess: ['ball drop','times square','dropping ball','ball drops'], answer: ['ball drop','times square'] },
+  { guess: ['auld lang syne','old lang syne'], answer: ['auld lang syne'] },
+  { guess: ['nyc','new york'], answer: ['new york'] }
+];
+
+function guessStem(w) {
+  if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+  if (w.length > 4 && /(ches|shes|sses|xes|zes)$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) return w.slice(0, -1);
+  return w;
+}
+function guessNorm(t) {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function guessWords(t, keepStops) {
+  const n = guessNorm(t);
+  if (!n) return [];
+  return n.split(' ').map(guessStem).filter(w => w.length >= 3 && (keepStops || !GUESS_STOP.has(w)));
+}
+const GUESS_SYN_MAP = (() => {
+  const m = {};
+  GUESS_SYNONYMS.forEach((grp, i) => grp.forEach(w => {
+    const k = guessStem(guessNorm(w));
+    (m[k] = m[k] || new Set()).add(i);
+  }));
+  return m;
+})();
+function lev(a, b) {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+function wordMatch(g, a) {
+  if (g === a) return 3;
+  const gs = GUESS_SYN_MAP[g], as = GUESS_SYN_MAP[a];
+  if (gs && as) { for (const x of gs) if (as.has(x)) return 2.5; }
+  if (g.length >= 4 && a.length >= 4 && (a.startsWith(g) || g.startsWith(a)) && Math.min(g.length, a.length) >= 4) return 2;
+  const L = Math.max(g.length, a.length);
+  const tol = L >= 8 ? 2 : (L >= 5 ? 1 : 0);
+  if (tol && lev(g, a) <= tol) return 2;
+  return 0;
+}
+// returns { idx, score } best match among answers filtered by revealedWanted, or null
+function findGuessMatch(text, revealedWanted) {
+  const r = GAME_DATA.surveyRounds[currentRound];
+  const gNorm = guessNorm(text);
+  if (!gNorm) return null;
+  let gWords = guessWords(text, false);
+  if (!gWords.length) gWords = guessWords(text, true); // e.g. "happy new year" -> keep meaningful fallback
+  const gJoined = gNorm.replace(/\s/g, '');
+  let best = null;
+  r.answers.forEach((ans, idx) => {
+    if (revealed.has(idx) !== revealedWanted) return;
+    const aNorm = guessNorm(ans.text);
+    const aWords = guessWords(ans.text, true);
+    const aJoined = aNorm.replace(/\s/g, '');
+    let score = 0;
+    if (gNorm === aNorm) score = 100;
+    else if (gJoined.length >= 4 && aJoined.length >= 4 && (aJoined.includes(gJoined) || gJoined.includes(aJoined))) score = 50 + Math.min(gJoined.length, 20);
+    GUESS_PHRASES.forEach(ph => {
+      if (ph.guess.some(x => gNorm.includes(x)) && ph.answer.some(x => aNorm.includes(x))) score = Math.max(score, 60);
+    });
+    let sum = 0, hits = 0;
+    gWords.forEach(g => {
+      let bestW = 0;
+      aWords.forEach(a => { bestW = Math.max(bestW, wordMatch(g, a)); });
+      if (!bestW && g.length >= 4 && aJoined.includes(g)) bestW = 2;
+      if (bestW) { hits++; sum += bestW; }
+    });
+    if (hits) score = Math.max(score, sum + hits * 2 + (ans.points || 0) / 1000);
+    if (score > 0 && (!best || score > best.score)) best = { idx, score };
+  });
+  return best;
+}
+
+let guessFbTimer = null;
+function showGuessFeedback(msg, kind) {
+  const el = document.getElementById('guessFb');
+  el.textContent = msg;
+  el.className = 'guess-fb ' + kind;
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(guessFbTimer);
+  guessFbTimer = setTimeout(() => { el.classList.remove('show'); }, 2000);
+}
+
+function goldBurst() {
+  const canvas = document.getElementById('confettiCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const colors = ['#F5C542', '#FFD972', '#FFF3C4', '#1CA36C', '#FFFDF8'];
+  const cx = canvas.width / 2, cy = canvas.height * 0.42;
+  const pieces = Array.from({ length: 46 }, () => {
+    const ang = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 6;
+    return { x: cx, y: cy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 2,
+      w: 5 + Math.random() * 6, h: 4 + Math.random() * 6, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 0.3,
+      color: colors[Math.floor(Math.random() * colors.length)] };
+  });
+  let frames = 0;
+  function step() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pieces.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.vx *= 0.985; p.rot += p.vrot;
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - frames / 60); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+    });
+    if (++frames < 60) requestAnimationFrame(step);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  step();
+}
+
+function submitGuess() {
+  const inp = document.getElementById('guessInput');
+  const text = inp.value;
+  if (!guessNorm(text)) { inp.focus(); return; }
+  const r = GAME_DATA.surveyRounds[currentRound];
+  const hit = findGuessMatch(text, false);
+  inp.value = '';
+  if (hit) {
+    const idx = hit.idx;
+    revealed.add(idx);
+    playDing();
+    renderRound();
+    goldBurst();
+    showGuessFeedback('\u2713 #' + (idx + 1) + ' Matched! +' + (r.answers[idx].points * mult) + ' pts', 'ok');
+  } else if (findGuessMatch(text, true)) {
+    showGuessFeedback('Already on the board!', 'dup');
+  } else {
+    triggerStrike();
+    showGuessFeedback('\u2717 Not on the board!', 'bad');
+  }
+  // keep keyboard handy on desktop, avoid popping it unexpectedly on phones
+  if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) inp.focus();
+}
 
 init();
 </script>
